@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Air Draw Simulator</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #07071a;
+  color: #d0d0f0;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  overflow: hidden;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: #0d0d28;
+  border-bottom: 1px solid #1e1e50;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+header h1 {
+  font-size: 14px;
+  font-weight: 600;
+  color: #8080d0;
+  letter-spacing: 0.03em;
+}
+
+.mode-badge {
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  border: 1px solid #2a2a55;
+  background: #111130;
+  color: #6060a0;
+  transition: all 0.2s;
+  min-width: 140px;
+  text-align: center;
+}
+.mode-badge.draw  { background: #061a06; border-color: #1d701d; color: #4cdd4c; }
+.mode-badge.connect { background: #06101e; border-color: #1d4aab; color: #5090ff; }
+.mode-badge.bend  { background: #1e0e00; border-color: #aa6a00; color: #ffaa30; }
+.mode-badge.erase { background: #1e0606; border-color: #aa1e1e; color: #ff5050; }
+
+.guide {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  font-size: 10px;
+  color: #5050a0;
+}
+.guide span { white-space: nowrap; }
+
+.panels {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.left-panel {
+  position: relative;
+  width: 50%;
+  border-right: 1px solid #1e1e50;
+  overflow: hidden;
+  background: #030310;
+}
+
+.right-panel {
+  width: 50%;
+  position: relative;
+  background: #05050f;
+}
+
+video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  opacity: 0.6;
+  display: block;
+}
+
+#draw-canvas {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+}
+
+#three-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+#three-canvas:active { cursor: grabbing; }
+
+.panel-tag {
+  position: absolute;
+  top: 8px; left: 8px;
+  font-size: 10px;
+  color: #4040a0;
+  background: rgba(0,0,10,0.7);
+  padding: 2px 8px;
+  border-radius: 4px;
+  pointer-events: none;
+  border: 1px solid #1e1e40;
+}
+
+.bottom-bar {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn {
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid;
+  transition: all 0.15s;
+  letter-spacing: 0.02em;
+}
+.btn-blue { background: #0d1640; border-color: #2a3880; color: #7090ff; }
+.btn-blue:hover { background: #162060; border-color: #4050aa; }
+.btn-red { background: #200808; border-color: #701818; color: #ff6060; }
+.btn-red:hover { background: #301010; }
+
+.finger-bar {
+  position: absolute;
+  bottom: 10px; left: 10px;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.finger-dot {
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: #101030;
+  border: 1px solid #2a2a60;
+  transition: all 0.15s;
+}
+.finger-dot.up { background: #305090; border-color: #6090ff; box-shadow: 0 0 6px #4070dd; }
+
+#status {
+  position: absolute;
+  bottom: 10px; right: 10px;
+  font-size: 10px;
+  color: #3a3a80;
+}
+
+.zoom-tip {
+  position: absolute;
+  bottom: 10px; left: 10px;
+  font-size: 10px;
+  color: #303060;
+  pointer-events: none;
+}
+
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(3,3,16,0.9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 10;
+}
+.loading-overlay p { font-size: 13px; color: #6060b0; }
+.spinner {
+  width: 32px; height: 32px;
+  border: 2px solid #1e1e50;
+  border-top-color: #6060d0;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>✦ Air Draw Simulator</h1>
+  <div id="mode-badge" class="mode-badge">No hand detected</div>
+  <div class="guide">
+    <span>☝ 1 finger = draw</span>
+    <span>✌ 2 = connect lines</span>
+    <span>🤙 3 = bend</span>
+    <span>🖐 5 = erase</span>
+  </div>
+</header>
+
+<div class="panels">
+  <div class="left-panel" id="left-panel">
+    <div class="loading-overlay" id="loading">
+      <div class="spinner"></div>
+      <p>Starting camera & hand tracking…</p>
+    </div>
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="draw-canvas"></canvas>
+    <div class="panel-tag">📷 Draw Canvas</div>
+    <div class="finger-bar">
+      <div class="finger-dot" id="fd0" title="thumb"></div>
+      <div class="finger-dot" id="fd1" title="index"></div>
+      <div class="finger-dot" id="fd2" title="middle"></div>
+      <div class="finger-dot" id="fd3" title="ring"></div>
+      <div class="finger-dot" id="fd4" title="pinky"></div>
+    </div>
+    <div id="status">Initializing…</div>
+  </div>
+
+  <div class="right-panel">
+    <canvas id="three-canvas"></canvas>
+    <div class="panel-tag">🎲 3D View</div>
+    <div class="bottom-bar">
+      <button class="btn btn-blue" onclick="update3D()">⟳ Rebuild 3D</button>
+      <button class="btn btn-red" onclick="clearAll()">✕ Clear</button>
+    </div>
+    <div class="zoom-tip">drag to rotate · scroll to zoom</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+const strokes = [];
+const strokeColors = [];
+let currentStroke = null;
+let mode = 'none';
+let prevMode = 'none';
+let colorIdx = 0;
+
+const PALETTE = [
+  0x4a9eff, 0xff6b6b, 0x5dffb8, 0xffb85d, 0xc86bff,
+  0x6bdaff, 0xff9f5d, 0x5dffda, 0xff5daa
+];
+const PALETTE_STR = [
+  '#4a9eff','#ff6b6b','#5dffb8','#ffb85d','#c86bff',
+  '#6bdaff','#ff9f5d','#5dffda','#ff5daa'
+];
+
+// ─── Canvas setup ─────────────────────────────────────────────────────────────
+const video      = document.getElementById('video');
+const drawCanvas = document.getElementById('draw-canvas');
+const ctx        = drawCanvas.getContext('2d');
+
+function resizeDrawCanvas() {
+  const r = document.getElementById('left-panel').getBoundingClientRect();
+  drawCanvas.width  = r.width;
+  drawCanvas.height = r.height;
+  redrawCanvas();
+}
+window.addEventListener('resize', () => { resizeDrawCanvas(); resizeThree(); });
+
+// ─── Drawing ──────────────────────────────────────────────────────────────────
+function redrawCanvas(cursorInfo) {
+  const W = drawCanvas.width, H = drawCanvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Draw completed strokes
+  strokes.forEach((stroke, i) => {
+    if (stroke.length < 2) return;
+    const col = PALETTE_STR[i % PALETTE_STR.length];
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(stroke[0].x, stroke[0].y);
+    for (let j = 1; j < stroke.length; j++) ctx.lineTo(stroke[j].x, stroke[j].y);
+    ctx.stroke();
+    ctx.restore();
+
+    // endpoint dots
+    ctx.fillStyle = col;
+    [stroke[0], stroke[stroke.length - 1]].forEach(p => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  });
+
+  // Draw in-progress stroke
+  if (currentStroke && currentStroke.length > 1) {
+    const col = PALETTE_STR[colorIdx % PALETTE_STR.length];
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.moveTo(currentStroke[0].x, currentStroke[0].y);
+    for (let j = 1; j < currentStroke.length; j++) ctx.lineTo(currentStroke[j].x, currentStroke[j].y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Cursor overlay
+  if (cursorInfo) drawCursor(cursorInfo.x, cursorInfo.y, cursorInfo.mode);
+}
+
+function drawCursor(x, y, m) {
+  ctx.save();
+  if (m === 'draw') {
+    ctx.strokeStyle = '#4a9eff';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#4a9eff';
+    ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#4a9eff';
+    ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+  } else if (m === 'erase') {
+    ctx.strokeStyle = '#ff5050';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#ff3030';
+    ctx.shadowBlur = 8;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (m === 'connect') {
+    ctx.strokeStyle = '#5090ff';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#3060dd';
+    ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y);
+    ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6);
+    ctx.stroke();
+  } else if (m === 'bend') {
+    ctx.strokeStyle = '#ffaa30';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#dd8800';
+    ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.stroke();
+    // Diamond
+    ctx.beginPath();
+    ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y);
+    ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y);
+    ctx.closePath(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ─── Geometry helpers ─────────────────────────────────────────────────────────
+function nearestOnSegment(a, b, p) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return { x: a.x, y: a.y, dist: Math.hypot(p.x - a.x, p.y - a.y) };
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  const nx = a.x + t * dx, ny = a.y + t * dy;
+  return { x: nx, y: ny, dist: Math.hypot(p.x - nx, p.y - ny) };
+}
+
+// ─── Operations ──────────────────────────────────────────────────────────────
+function eraseNear(x, y) {
+  const R = 28;
+  const toRemove = [];
+  strokes.forEach((stroke, si) => {
+    for (const pt of stroke) {
+      if (Math.hypot(pt.x - x, pt.y - y) < R) { toRemove.push(si); break; }
+    }
+  });
+  if (toRemove.length === 0) return;
+  toRemove.reverse().forEach(i => { strokes.splice(i, 1); strokeColors.splice(i, 1); });
+  update3D();
+}
+
+function connectNear(x, y) {
+  const THR = 35;
+  const ends = [];
+  strokes.forEach((stroke, si) => {
+    if (stroke.length === 0) return;
+    const s = stroke[0], e = stroke[stroke.length - 1];
+    const ds = Math.hypot(s.x - x, s.y - y);
+    const de = Math.hypot(e.x - x, e.y - y);
+    if (ds < THR) ends.push({ si, isStart: true, dist: ds });
+    if (de < THR) ends.push({ si, isStart: false, dist: de });
+  });
+  if (ends.length < 2) return;
+  ends.sort((a, b) => a.dist - b.dist);
+  const a = ends[0], b = ends[1];
+  if (a.si === b.si) return;
+
+  let bPts = [...strokes[b.si]];
+  if ((!a.isStart && !b.isStart) || (a.isStart && b.isStart)) bPts.reverse();
+  strokes[a.si] = a.isStart ? [...bPts, ...strokes[a.si]] : [...strokes[a.si], ...bPts];
+  strokes.splice(b.si, 1);
+  strokeColors.splice(b.si, 1);
+  update3D();
+}
+
+let bendTarget = null;
+
+function initBend(x, y) {
+  let best = { dist: 20, si: -1, pi: -1 };
+  strokes.forEach((stroke, si) => {
+    for (let pi = 0; pi < stroke.length - 1; pi++) {
+      const p = nearestOnSegment(stroke[pi], stroke[pi + 1], { x, y });
+      if (p.dist < best.dist) best = { dist: p.dist, si, pi };
+    }
+  });
+  bendTarget = best.si >= 0 ? { si: best.si, pi: best.pi } : null;
+}
+
+function applyBend(x, y) {
+  if (!bendTarget) return;
+  const { si, pi } = bendTarget;
+  strokes[si].splice(pi + 1, 0, { x, y });
+  bendTarget.pi++;
+  update3D();
+}
+
+function finishCurrentStroke() {
+  if (currentStroke && currentStroke.length > 1) {
+    strokes.push(currentStroke);
+    strokeColors.push(PALETTE_STR[colorIdx % PALETTE_STR.length]);
+    colorIdx++;
+    currentStroke = null;
+    update3D();
+  } else {
+    currentStroke = null;
+  }
+}
+
+// ─── Finger counting ──────────────────────────────────────────────────────────
+function countFingers(lm) {
+  const extended = [false, false, false, false, false];
+  // Thumb: tip far from index MCP on x-axis
+  if (Math.abs(lm[4].x - lm[5].x) > 0.07) extended[0] = true;
+  // Other fingers: tip.y < pip.y (y increases downward)
+  const tips = [8, 12, 16, 20], pips = [6, 10, 14, 18];
+  for (let i = 0; i < 4; i++) {
+    if (lm[tips[i]].y < lm[pips[i]].y) extended[i + 1] = true;
+  }
+  return { count: extended.filter(Boolean).length, extended };
+}
+
+// ─── MediaPipe ────────────────────────────────────────────────────────────────
+let handsModel;
+let detectionRunning = false;
+
+function initMediaPipe() {
+  handsModel = new Hands({
+    locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+  });
+  handsModel.setOptions({
+    maxNumHands: 1,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.65,
+    minTrackingConfidence: 0.5
+  });
+  handsModel.onResults(onHandResults);
+
+  navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } })
+    .then(stream => {
+      video.srcObject = stream;
+      video.onloadeddata = () => {
+        document.getElementById('loading').style.display = 'none';
+        resizeDrawCanvas();
+        document.getElementById('status').textContent = 'Ready — show your hand!';
+        detectionRunning = true;
+        runFrame();
+      };
+      video.play();
+    })
+    .catch(err => {
+      document.getElementById('status').textContent = 'Camera error: ' + err.message;
+      const lo = document.getElementById('loading');
+      lo.querySelector('p').textContent = 'Camera access denied. Please allow camera and reload.';
+      lo.querySelector('.spinner').style.display = 'none';
+    });
+}
+
+async function runFrame() {
+  if (detectionRunning && video.readyState >= 2) {
+    try { await handsModel.send({ image: video }); } catch (_) {}
+  }
+  requestAnimationFrame(runFrame);
+}
+
+function onHandResults(results) {
+  const W = drawCanvas.width, H = drawCanvas.height;
+
+  if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+    finishCurrentStroke();
+    bendTarget = null;
+    mode = 'none';
+    updateUI('none', 0, [false,false,false,false,false], null, null);
+    return;
+  }
+
+  const lm = results.multiHandLandmarks[0];
+  const { count, extended } = countFingers(lm);
+
+  // Fingertip = index (landmark 8), mirrored
+  const tip = lm[8];
+  const cx = (1 - tip.x) * W;
+  const cy = tip.y * H;
+
+  const modeChanged = (count !== (prevMode === 'draw' ? 1 : prevMode === 'connect' ? 2 : prevMode === 'bend' ? 3 : prevMode === 'erase' ? 5 : -1));
+
+  if (count === 1) {
+    mode = 'draw';
+    if (prevMode !== 'draw') { /* starting fresh stroke — currentStroke already null */ }
+    if (currentStroke === null) {
+      currentStroke = [{ x: cx, y: cy }];
+    } else {
+      const last = currentStroke[currentStroke.length - 1];
+      if (Math.hypot(cx - last.x, cy - last.y) > 5) currentStroke.push({ x: cx, y: cy });
+    }
+
+  } else if (count === 2) {
+    mode = 'connect';
+    if (prevMode !== 'connect') { finishCurrentStroke(); connectNear(cx, cy); }
+
+  } else if (count === 3) {
+    mode = 'bend';
+    if (prevMode !== 'bend') { finishCurrentStroke(); initBend(cx, cy); }
+    else applyBend(cx, cy);
+
+  } else if (count === 5) {
+    mode = 'erase';
+    if (prevMode !== 'erase') finishCurrentStroke();
+    eraseNear(cx, cy);
+
+  } else {
+    // 0 or 4 fingers — idle
+    if (prevMode === 'draw') finishCurrentStroke();
+    mode = 'none';
+    bendTarget = null;
+  }
+
+  prevMode = mode;
+  updateUI(mode, count, extended, cx, cy);
+}
+
+function updateUI(m, count, extended, cx, cy) {
+  const badge = document.getElementById('mode-badge');
+  const labels = { none: count > 0 ? `${count} fingers — idle` : 'No hand', draw: '☝ Drawing…', connect: '✌ Connecting', bend: '🤙 Bending', erase: '🖐 Erasing' };
+  badge.textContent = labels[m] || labels.none;
+  badge.className = 'mode-badge ' + (m !== 'none' ? m : '');
+
+  for (let i = 0; i < 5; i++) {
+    document.getElementById('fd' + i).classList.toggle('up', extended[i]);
+  }
+
+  if (cx !== null) redrawCanvas({ x: cx, y: cy, mode: m });
+  else redrawCanvas();
+}
+
+// ─── Three.js scene ──────────────────────────────────────────────────────────
+const tc       = document.getElementById('three-canvas');
+const renderer = new THREE.WebGLRenderer({ canvas: tc, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x05050f);
+renderer.shadowMap.enabled = true;
+
+const scene3   = new THREE.Scene();
+const cam3     = new THREE.PerspectiveCamera(55, 1, 0.01, 200);
+let orbitR = 7, theta3 = 0.4, phi3 = Math.PI / 3.5;
+
+function updateCam3() {
+  cam3.position.set(
+    orbitR * Math.sin(phi3) * Math.sin(theta3),
+    orbitR * Math.cos(phi3),
+    orbitR * Math.sin(phi3) * Math.cos(theta3)
+  );
+  cam3.lookAt(0, 0, 0);
+}
+updateCam3();
+
+// Ambient + two directional lights
+scene3.add(new THREE.AmbientLight(0x303060, 1.2));
+const dl1 = new THREE.DirectionalLight(0x8090ff, 1.4); dl1.position.set(4, 6, 4); scene3.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xff6040, 0.6); dl2.position.set(-4, -3, -4); scene3.add(dl2);
+const pl  = new THREE.PointLight(0x4060ff, 0.8, 20); pl.position.set(0, 3, 0); scene3.add(pl);
+
+// Grid
+const grid = new THREE.GridHelper(8, 16, 0x1a1a50, 0x101040);
+grid.position.y = -2.2;
+scene3.add(grid);
+
+// Axes
+scene3.add(new THREE.AxesHelper(0.8));
+
+// Mesh group
+const meshGroup = new THREE.Group();
+scene3.add(meshGroup);
+
+// Orbit controls (manual)
+let dragging3 = false, prevM3 = { x: 0, y: 0 };
+let autoSpin = true;
+
+tc.addEventListener('mousedown', e => { dragging3 = true; autoSpin = false; prevM3 = { x: e.clientX, y: e.clientY }; });
+window.addEventListener('mousemove', e => {
+  if (!dragging3) return;
+  theta3 -= (e.clientX - prevM3.x) * 0.012;
+  phi3    = Math.max(0.08, Math.min(Math.PI - 0.08, phi3 + (e.clientY - prevM3.y) * 0.012));
+  prevM3 = { x: e.clientX, y: e.clientY };
+  updateCam3();
+});
+window.addEventListener('mouseup', () => { dragging3 = false; });
+
+tc.addEventListener('touchstart', e => { e.preventDefault(); dragging3 = true; autoSpin = false; prevM3 = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: false });
+tc.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!dragging3) return;
+  theta3 -= (e.touches[0].clientX - prevM3.x) * 0.012;
+  phi3    = Math.max(0.08, Math.min(Math.PI - 0.08, phi3 + (e.touches[0].clientY - prevM3.y) * 0.012));
+  prevM3 = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  updateCam3();
+}, { passive: false });
+tc.addEventListener('touchend', () => { dragging3 = false; });
+
+tc.addEventListener('wheel', e => {
+  orbitR = Math.max(2, Math.min(20, orbitR + e.deltaY * 0.01));
+  updateCam3();
+}, { passive: true });
+
+function resizeThree() {
+  const panel = document.querySelector('.right-panel');
+  const W = panel.clientWidth, H = panel.clientHeight;
+  renderer.setSize(W, H);
+  cam3.aspect = W / H;
+  cam3.updateProjectionMatrix();
+}
+resizeThree();
+
+function update3D() {
+  // Clear meshes
+  while (meshGroup.children.length) {
+    const m = meshGroup.children[0];
+    if (m.geometry) m.geometry.dispose();
+    if (m.material) m.material.dispose();
+    meshGroup.remove(m);
+  }
+
+  const W = drawCanvas.width || 640, H = drawCanvas.height || 480;
+  const scale = 4 / Math.max(W, H);
+
+  strokes.forEach((stroke, i) => {
+    if (stroke.length < 2) return;
+
+    // Subsample long strokes
+    let pts = stroke;
+    if (pts.length > 60) {
+      const step = Math.ceil(pts.length / 60);
+      pts = pts.filter((_, j) => j % step === 0);
+      if (pts[pts.length - 1] !== stroke[stroke.length - 1]) pts.push(stroke[stroke.length - 1]);
+    }
+
+    const vecs = pts.map(p => new THREE.Vector3(
+      (p.x - W / 2) * scale,
+      -(p.y - H / 2) * scale,
+      0
+    ));
+
+    // Deduplicate
+    const uniq = [vecs[0]];
+    for (let j = 1; j < vecs.length; j++) {
+      if (vecs[j].distanceTo(uniq[uniq.length - 1]) > 0.001) uniq.push(vecs[j]);
+    }
+    if (uniq.length < 2) return;
+
+    try {
+      const curve    = new THREE.CatmullRomCurve3(uniq);
+      const segments = Math.max(uniq.length * 4, 24);
+      const geo      = new THREE.TubeGeometry(curve, segments, 0.045, 10, false);
+      const col      = PALETTE[i % PALETTE.length];
+      const mat      = new THREE.MeshPhongMaterial({
+        color: col, emissive: col, emissiveIntensity: 0.15,
+        shininess: 100, specular: 0xffffff
+      });
+      meshGroup.add(new THREE.Mesh(geo, mat));
+
+      // Endpoint spheres
+      const sGeo = new THREE.SphereGeometry(0.09, 12, 12);
+      const sMat = new THREE.MeshPhongMaterial({ color: col, emissive: col, emissiveIntensity: 0.35 });
+      [uniq[0], uniq[uniq.length - 1]].forEach(pos => {
+        const s = new THREE.Mesh(sGeo, sMat);
+        s.position.copy(pos);
+        meshGroup.add(s);
+      });
+    } catch (_) {}
+  });
+
+  autoSpin = strokes.length === 0;
+}
+
+// Render loop
+(function animate() {
+  requestAnimationFrame(animate);
+  if (autoSpin) { theta3 += 0.004; updateCam3(); }
+  renderer.render(scene3, cam3);
+})();
+
+// ─── Utility ──────────────────────────────────────────────────────────────────
+function clearAll() {
+  strokes.length = 0;
+  strokeColors.length = 0;
+  currentStroke = null;
+  colorIdx = 0;
+  bendTarget = null;
+  redrawCanvas();
+  update3D();
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  if (typeof Hands !== 'undefined') {
+    initMediaPipe();
+  } else {
+    let tries = 0;
+    const poll = setInterval(() => {
+      if (typeof Hands !== 'undefined') { clearInterval(poll); initMediaPipe(); }
+      else if (++tries > 15) {
+        clearInterval(poll);
+        document.getElementById('status').textContent = 'Hand tracking failed to load.';
+        document.getElementById('loading').querySelector('p').textContent =
+          'Could not load hand tracking. Check your internet connection and reload.';
+      }
+    }, 500);
+  }
+});
+</script>
+</body>
+</html>
